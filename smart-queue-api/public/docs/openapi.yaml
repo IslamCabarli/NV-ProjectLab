@@ -1,0 +1,109 @@
+openapi: 3.0.3
+info:
+  title: Smart Queue API
+  version: 1.0.0
+  description: Xidmət mərkəzi üçün concurrency-safe növbə idarəetmə API-si (Waiting → Serving → Completed).
+servers:
+  - url: /
+paths:
+  /api/queue:
+    post:
+      summary: Müştərini növbəyə əlavə et
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100, example: Aysel }
+      responses:
+        '201':
+          description: Əlavə edildi
+          headers:
+            Location: { schema: { type: string }, description: Yeni resursun URL-i }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueueEntry' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      summary: Gözləyənləri sıra ilə göstər
+      responses:
+        '200':
+          description: Gözləyən müştərilər (ən köhnədən yeniyə)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/QueueEntry' }
+  /api/queue/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Müştərinin statusu və növbədəki yeri
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueueEntry' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Müştərini növbədən sil (yalnız Waiting)
+      responses:
+        '204': { description: Silindi }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Müştəri artıq çağırılıb (Serving/Completed)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/queue/next:
+    post:
+      summary: Növbəti müştərini çağır
+      description: Ən köhnə Waiting müştərini Serving edir. Əvvəlki Serving müştəri Completed olur. Eyni müştəri iki dəfə çağırılmır.
+      responses:
+        '200':
+          description: Çağırılan müştəri
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueueEntry' }
+        '404':
+          description: Gözləyən müştəri yoxdur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+components:
+  schemas:
+    QueueEntry:
+      type: object
+      properties:
+        id: { type: integer, example: 42 }
+        name: { type: string, example: Murad }
+        status: { type: string, enum: [Waiting, Serving, Completed], example: Serving }
+        createdAt: { type: string, format: date-time, example: '2026-12-08T10:15:00Z' }
+        position:
+          type: integer
+          nullable: true
+          description: Növbədəki yer (yalnız Waiting üçün; əks halda null). /next cavabında yoxdur.
+          example: 1
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    NotFound:
+      description: Tapılmadı
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationError:
+      description: Validasiya xətası
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
