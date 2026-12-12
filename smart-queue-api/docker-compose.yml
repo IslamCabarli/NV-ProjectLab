@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: queue
       POSTGRES_PASSWORD: secret
     ports:
-      - "5434:5432"
+      - "5434:5432"   # lokal "php artisan serve" üçün: DB_PORT=5434
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -15,6 +15,29 @@ services:
       interval: 3s
       timeout: 3s
       retries: 10
+
+  app:
+    build: .
+    container_name: smart-queue-app
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: SmartQueue
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: ${APP_KEY:?APP_KEY}
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: smart_queue
+      DB_USERNAME: queue
+      DB_PASSWORD: secret
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
 
 volumes:
   pgdata:
